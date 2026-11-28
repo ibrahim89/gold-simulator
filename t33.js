@@ -1,0 +1,1 @@
+var H=require('./harness.js');var S=H('1');S.stateOf=function(){};var fs=require('fs');var b=fs.readFileSync('/tmp/d.xlsx');S.ops.imp.unzip(b.buffer.slice(b.byteOffset,b.byteOffset+b.length)).then(function(f){var r=S.ops.imp.sheetRows(f);console.log(JSON.stringify(r))});

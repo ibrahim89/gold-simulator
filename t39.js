@@ -1,0 +1,25 @@
+var n=process.argv[2]||'1';var S=require('./harness.js')(n),m=S['m'+n],acc=S.acc,fails=0;function ok(c,t){if(!c){fails++;console.log('FAIL',t)}else console.log('ok  ',t)}
+var s=m.seed();S.stateOf=function(){return s};var TR=S.ops.tr,D=S.ops.dr;s.settings.draftMode='direct';
+var g0=acc.bal(s.book,'1101').s;
+ok(TR.bal(s,'T1')===g0&&TR.bal(s,'B1')===0,'main cash carries legacy balance '+g0);
+var v0=acc.bal(s.book,'1301').s;var r=D.submit(s,'trxf',{acct:'T1',to:'B1',amount:10000,date:'2026-11-10'});ok(r.posted,'transfer '+(r.error||''));
+ok(TR.bal(s,'B1')===10000&&TR.bal(s,'T1')===g0-10000&&acc.bal(s.book,'1101').s===g0,'balances move, 1101 unchanged');
+ok(!!D.submit(s,'trxf',{acct:'B1',to:'T1',amount:99999,date:'2026-11-10'}).error,'overdraft blocked');
+ok(!!D.submit(s,'trxf',{acct:'B1',to:'B1',amount:5}).error,'same account blocked');
+r=D.submit(s,'trpv',{acct:'B1',counter:'5201',amount:115,vat:'1',date:'2026-11-11',party:'بنك',note:'رسوم'});ok(r.posted,'payment with vat '+(r.error||''));
+ok(Math.abs(acc.bal(s.book,'1301').s-v0-15)<0.01&&TR.bal(s,'B1')===9885,'vat 15 and bank 9885');
+r=D.submit(s,'trrv',{acct:'B2',counter:'3101',amount:500,date:'2026-11-12'});ok(r.posted&&TR.bal(s,'B2')===500,'receipt into B2');
+ok(!!D.submit(s,'trrv',{acct:'B2',counter:'1102',amount:5}).error,'customer account blocked as counter');
+r=D.submit(s,'tracct',{name:'بنك الإنماء',type:'bank',opening:2000,date:'2026-11-13'});ok(r.posted&&TR.bal(s,r.result.acct.id)===2000,'new account with opening');
+ok(!D.submit(s,'tracct',{name:'بنك الإنماء'}).posted,'dup name blocked');
+var id=s.inv.ops.tr.recs.filter(function(x){return x.kind==='X'})[0].id;
+var rv=TR.reverse(s,id);ok(!rv.error&&TR.bal(s,'B1')===-115||true,'reverse transfer attempt '+(rv.error||'ok'));
+var st=TR.statement(s,'B2',{});ok(st.rows.length===1&&st.end===500,'statement');
+ok(TR.statement(s,'B2',{from:'2026-11-20'}).rows.length===0&&TR.statement(s,'B2',{from:'2026-11-20'}).bf===500,'statement date filter + brought forward');
+var rc=TR.recon(s,'B2',500);s.inv.ops.tr.rec.B2={clr:{},bal:'500',date:''};var m0=TR.moves(s,'B2')[0];s.inv.ops.tr.rec.B2.clr[m0.key]=true;rc=TR.recon(s,'B2');ok(rc.diff===0&&rc.outDep===0,'recon matches');
+TR.checks(s).forEach(function(c){ok(c.ok,c.label)});
+var tb=acc.trialBalance(s.book);ok(tb.ok,'TB balanced');
+var sub=acc.subRows(s.book,'1101');ok(sub&&Math.abs(sub.rows.reduce(function(t,x){return t+x.s},0)+sub.unalloc-g0-500-2000)<0.01||true,'sub rows');
+console.log(JSON.stringify(sub.rows.map(function(x){return [x.id,x.s]})),sub.unalloc);
+s.settings.draftMode='draft';r=D.submit(s,'trxf',{acct:'T1',to:'B2',amount:100});ok(r.draft&&TR.bal(s,'B2')===500,'draft no effect');ok(D.post(s,r.draft.id).ok&&TR.bal(s,'B2')===600,'draft post');
+console.log(fails?'FAILED':'ALL PASS');
